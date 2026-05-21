@@ -8,11 +8,11 @@ class Author:
     last_name: str
     count: int
 
-#parse a full name into first name, middle name, and last name
-def parse_name(full_name):
+# Parse a full name into first name, middle name, and last name
+def parseName(full_name):
     full_name = full_name.strip()
 
-    #Checks if the data stored has the last name, first name format
+    # Checks if the data stored has the last name, first name format
     if "," in full_name:
         # Assume format "Last Name, First Name"
         parts = full_name.split(",", 1)
@@ -26,7 +26,7 @@ def parse_name(full_name):
         }
     else:
         words = full_name.split()
-        #Assuming the first word is the first name, the last word is the last name, and anything in between is the middle name
+        # Assuming the first word is the first name, the last word is the last name, and anything in between is the middle name
         if len(words) >= 3:
             first_name = words[0]
             last_name = words[-1]
@@ -36,7 +36,7 @@ def parse_name(full_name):
                 "middle_name": middle_name,
                 "last_name": last_name
             }
-        #If there are only two words, we can assume that there is no middle name
+        # If there are only two words, we can assume that there is no middle name
         else:
             return {
                 "first_name": words[0] if len(words) >= 1 else "",
@@ -44,7 +44,7 @@ def parse_name(full_name):
                 "last_name": words[-1] if len(words) >= 2 else ""
             }
 
-#count how many times each contributor name appears in the works data        
+# Count how many times each contributor name appears in the works data        
 def getContributors(data):
     contributor_counts = {}
     works = data if isinstance(data, list) else [data]
@@ -55,7 +55,7 @@ def getContributors(data):
             credit_name = contributor.get("credit-name", {}).get("value").replace("‘", "").replace("’", "")
             if not credit_name:
                 continue
-            parsed_name = parse_name(credit_name)
+            parsed_name = parseName(credit_name)
             # Use (first_name, last_name) as the key to group people with same first and last names
             key = (parsed_name["first_name"], parsed_name["last_name"])
             if key not in contributor_counts:
@@ -93,6 +93,6 @@ def getContributors(data):
     for key in keys_to_remove:
         del contributor_counts[key]
 
-    #sort the contributors by count in descending order
+    # Sort the contributors by count in descending order
     contributor_counts = dict(sorted(contributor_counts.items(), key=lambda item: item[1].count, reverse=True))
     return contributor_counts

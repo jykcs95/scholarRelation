@@ -1,63 +1,59 @@
 from graph import AuthorGraph
 from utilities import orcid_api, parser
+from collections import defaultdict
 
-def analyze_relationships(works_data, contributor_registry):
-    """
-    Builds a custom collaboration graph and runs BFS/DFS traversal algorithms.
-    """
-    # 1. Initialize the custom graph structure
-    graph = AuthorGraph()
-    for key, author_obj in contributor_registry.items():
-        graph.add_author(key, author_obj)
-        
-    # 2. Extract co-authors per work to draw relationship lines (edges)
-    works = works_data if isinstance(works_data, list) else [works_data]
-    for work in works:
-        contributors = work.get("contributors", {}).get("contributor", [])
-        
-        # Collect all parsed keys present on this specific paper
-        paper_author_keys = []
-        for contributor in contributors:
-            credit_name = contributor.get("credit-name", {}).get("value", "")
-            if credit_name:
-                credit_name = credit_name.replace("‘", "").replace("’", "")
-                parsed = parser.parse_name(credit_name)
-                current_key = (parsed["first_name"], parsed["last_name"])
-                
-                # Check against registry to use cleaned names
-                if current_key in contributor_registry:
-                    paper_author_keys.append(current_key)
-                    
-        # Create connections between all co-authors on this paper
-        for i in range(len(paper_author_keys)):
-            for j in range(i + 1, len(paper_author_keys)):
-                graph.add_coauthorship(paper_author_keys[i], paper_author_keys[j])
-
-    # 3. Find a starting point for traversals (the author with highest paper count)
+# Builds a custom graph using precalculated contribution counts.
+def analyzeRelationships(contributor_registry):
     if not contributor_registry:
         print("\nNo contributors found to map.")
         return
+
+    graph = AuthorGraph()
+    
+    # Register all author nodes first
+    for key, author_obj in contributor_registry.items():
+        graph.addAuthor(key, author_obj)
         
-    root_key = list(contributor_registry.keys())[0]
+    # Extract keys to safely assign the root author
+    all_keys = list(contributor_registry.keys())
+    root_key = all_keys[0]  # The searched scholar/highest contributor
     root_author = graph.nodes[root_key]
-    print(f"\n[Root Node Chosen for Traversals: {root_author.first_name} {root_author.last_name}]")
 
-    # 4. Run Breadth-First Search (Closest collaborators first)
-    print("\n--- BFS Dependency Mapping ---")
-    bfs_result = graph.bfs(root_key)
-    for key in bfs_result:
-        author = graph.nodes[key]
-        print(f" -> {author.first_name} {author.last_name}")
+    # Connect everyone to the root node using their precalculated counts
+    for key in all_keys:
+        if key != root_key:
+            author_obj = contributor_registry[key]
+            # Pass the count field directly from your Author object
+            graph.addPrecalculatedCoauthorship(root_key, key, author_obj.count)
 
-    # 5. Run Depth-First Search (Deep relational chains first)
-    print("\n--- DFS Dependency Mapping ---")
-    dfs_result = graph.dfs(root_key)
-    for key in dfs_result:
-        author = graph.nodes[key]
-        print(f" -> {author.first_name} {author.last_name}")
+    print("\n" + "="*65)
+    print(f"RELATIONAL DEPENDENCY MAP FOR: {root_author.first_name.upper()} {root_author.last_name.upper()}")
+    print("="*65)
+
+    # Run distance-tracking BFS
+    author_analysis = graph.bfsWithDistances(root_key)
+    
+    # Group results by degree tier
+    grouped_by_degree = defaultdict(list)
+    for key, (distance, weight) in author_analysis.items():
+        if key != root_key:  
+            grouped_by_degree[distance].append((graph.nodes[key], weight))
+
+    if not grouped_by_degree:
+        print(" -> No co-author relationships could be linked from the data.")
+        return
+
+    # Print the structured network tiers
+    for degree in sorted(grouped_by_degree.keys()):
+        print(f"\n[Degree {degree} Collaborators] - ({len(grouped_by_degree[degree])} authors)")
+        for author, papers in grouped_by_degree[degree]:
+            middle = f" {author.middle_name} " if author.middle_name else " "
+            paper_label = "paper" if papers == 1 else "papers"
+            print(f"  • {author.first_name}{middle}{author.last_name} ({papers} co-authored {paper_label})")
+
 
 if __name__ == "__main__":
-    #Ask the user to search either by ORCID ID or by name and affiliation
+    # Ask the user to search either by ORCID ID or by name and affiliation
     id = input("Enter ORCID ID (or press Enter to search by name and affiliation): ").strip()
 
     if id:
@@ -69,17 +65,17 @@ if __name__ == "__main__":
         last_name = input("Enter last name: ").strip()
         affiliation = input("Enter affiliation: ").strip()
 
-    #Make the API call to get the data and store it in a json file
+    # Make the API call to get the data and store it in a json file
     orcid_api.apiCall(last_name, first_name, affiliation, id)
 
-    #load the data from the json file
+    # Load the data from the json file
     works_data = orcid_api.loadData()
 
-    #returns a dictionary of contributor names and their counts in the works data
+    # Returns a dictionary of contributor names and their counts in the works data
     contributor = parser.getContributors(works_data)
 
     print("\nContributors and their counts:")
-    #printing all the contributor's name with their count number in order.
+    # Printing all the contributor's name with their count number in order.
     for (first_name, last_name), author in contributor.items():
         if author.middle_name:
             print(f"{author.first_name} {author.middle_name} {author.last_name}: {author.count} contributions")
@@ -87,4 +83,4 @@ if __name__ == "__main__":
             print(f"{author.first_name} {author.last_name}: {author.count} contributions")
 
     # Call the new relationship mapping function
-    analyze_relationships(works_data, contributor)
+    analyzeRelationships(contributor)
